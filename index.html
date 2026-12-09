@@ -21,6 +21,7 @@
   <div id="status">
     <button id="stGps" class="chip" title="GPS">GPS …</button>
     <button id="stFila" class="chip" title="Envio ao Drive">⇪ 0</button>
+    <button id="btManual" class="ic" aria-label="Manual de preenchimento" title="Manual de preenchimento">📖</button>
     <button id="btConfig" class="ic" aria-label="Configurações">⚙︎</button>
   </div>
 </header>
@@ -67,6 +68,17 @@
   </div>
   <canvas id="crCanvas"></canvas>
   <div id="crTextoBox" hidden><input id="crTexto" placeholder="Texto (ex.: P1, foto 3, fluxo)"><button id="crTextoOk" class="crBt prim">OK</button></div>
+</section>
+
+<!-- Manual -->
+<section id="manual" hidden>
+  <div id="mnTopo">
+    <button id="mnFechar" class="crBt">✕ Fechar</button>
+    <b id="mnTitulo">Manual de preenchimento</b>
+    <button id="mnZoom" class="crBt">🔍 Ampliar</button>
+  </div>
+  <div id="mnIndice"></div>
+  <div id="mnCorpo"></div>
 </section>
 
 <div id="modal" hidden><div id="modalCaixa"></div></div>

@@ -1,6 +1,6 @@
 // MT Campo – telas e navegação.
 import { db, uid } from './db.js';
-import { MODELOS } from './forms.js';
+import { MODELOS, MANUAL } from './forms.js';
 import { $, $$, esc, estado, toast, modal, confirmar, hojeISO, horaHM, dataBR, dataHoraBR, limparNome, VERSAO_APP } from './util.js';
 import { iniciarGPS, ativarBussola, azimuteAtual, mediaGPS, idadePos, lerAgora } from './sensores.js';
 import { paraUTM, deUTM, distancia, rumo, cardeal, fmtNum, fmtDist } from './geo.js';
@@ -26,6 +26,8 @@ async function iniciar() {
   $('#stGps').onclick = painelGPS;
   $('#stFila').onclick = painelFila;
   $('#btConfig').onclick = () => ir('#/config');
+  $('#btManual').onclick = () => abrirManual(paginaManualAtual());
+  prepararManual();
   $('#btVoltar').onclick = voltar;
   window.addEventListener('hashchange', rotear);
   window.addEventListener('online', () => autoEnviar(2000));
@@ -75,6 +77,13 @@ function avisoInstalacao() {
   if (ios && !instalado) mostrarAviso('Instale o app antes de usar em campo: toque em Compartilhar ⎋ e depois em “Adicionar à Tela de Início”. Os dados ficam no app instalado.');
 }
 
+const GLO_AJUDA = `<ol style="padding-left:20px;margin:8px 0">
+  <li><b>Primeira vez (só uma vez por aparelho):</b> ligue o GLO 2, vá em <b>Ajustes → Bluetooth</b> do iPad/iPhone e toque em <b>GLO 2</b> para parear. Se aparecer aviso para baixar app da Garmin, pode ignorar.</li>
+  <li><b>No campo:</b> ligue o GLO 2 <b>antes</b> de abrir o app e espere a luz do GPS parar de piscar (satélites encontrados). O iPad/iPhone conecta sozinho e passa a usar a posição do GLO em todos os apps, inclusive este.</li>
+  <li>Confira o selo <b>GPS</b> no topo: com o GLO a precisão fica em torno de <b>±3 a 5 m</b> (verde). Sem o GLO, no iPad só Wi-Fi, ela fica ruim ou some.</li>
+  <li>Deixe o GLO com vista para o céu (bolso de cima, aba do boné ou teto do carro). No sol forte dentro do carro ele esquenta e desliga.</li>
+  <li>Se não conectar: desligue e ligue o GLO; em Ajustes → Bluetooth, “Esquecer este dispositivo” e parear de novo.</li></ol>`;
+
 // ---------- barra de status ----------
 function atualizarChipGPS() {
   const c = $('#stGps'), p = estado.pos;
@@ -105,6 +114,7 @@ function painelGPS() {
       <tr><td>Direção do aparelho</td><td>${az ? `${fmtNum(az.az)}° ${cardeal(az.az)} (${az.ref})` : 'bússola desligada'}</td></tr></table>`;
     if (p.acc > 30) html += '<p class="mut" style="color:#c62828">Precisão ruim. Afaste-se de construções/árvores, ou use o iPhone (tem GPS) ou o GLO 2.</p>';
   }
+  html += `<details style="margin-top:12px"><summary><b>Usar o Garmin GLO 2</b></summary>${GLO_AJUDA}</details>`;
   modal(html, [{ t: 'Ativar bússola', v: () => { ativarBussola().then(ok => ok && toast('Bússola ativada')); return true; } }, { t: 'Fechar', cls: 'prim', v: true }]);
 }
 
@@ -116,6 +126,38 @@ function painelFila() {
     <p class="mut">O envio só acontece com o app aberto e com internet (Starlink, Wi-Fi ou 4G do iPhone). ${estado.cfg.autoEnviar ? 'Envio automático ligado.' : 'Envio automático desligado.'}</p>
     ${estado.cfg.url ? '' : '<p style="color:#c62828">O endereço de envio ainda não foi configurado (⚙︎).</p>'}`;
   modal(html, [{ t: 'Fechar', v: true }, { t: 'Enviar agora', cls: 'prim', v: () => { enviarTudo().then(() => toast(fila.erro ? 'Erro: ' + fila.erro : 'Envio concluído', 3500)); return true; } }]);
+}
+
+// ---------- manual de preenchimento ----------
+let mnZoom = false;
+function prepararManual() {
+  $('#mnIndice').innerHTML = MANUAL.indice.map(([t, p]) => `<button data-mp="${p}">${esc(t)}</button>`).join('');
+  $('#mnCorpo').innerHTML = `<div class="nota"><b>Como usar:</b> o manual foi feito para a ficha de papel. No app os campos são os mesmos, na mesma ordem: onde o manual diz “marque X”, toque na opção. Use os botões acima para ir direto à seção.</div>` +
+    Array.from({ length: MANUAL.paginas }, (_, i) => `<img id="mnPg${i + 1}" loading="lazy" src="manual-${String(i + 1).padStart(2, '0')}.jpg" alt="Página ${i + 1} do manual">`).join('');
+  $('#mnFechar').onclick = () => { $('#manual').hidden = true; };
+  $('#mnZoom').onclick = () => { mnZoom = !mnZoom; $('#mnCorpo').classList.toggle('zoom', mnZoom); $('#mnZoom').textContent = mnZoom ? '🔍 Reduzir' : '🔍 Ampliar'; };
+  $('#mnIndice').onclick = (e) => { const b = e.target.closest('[data-mp]'); if (!b) return; irPagina(+b.dataset.mp, b); };
+}
+function irPagina(p, botao) {
+  $$('#mnIndice button').forEach(x => x.classList.toggle('sel', x === botao));
+  const img = $('#mnPg' + p), corpo = $('#mnCorpo');
+  if (!img) return;
+  const ir_ = () => { corpo.scrollTop = p === 1 ? 0 : img.offsetTop - corpo.offsetTop - 6; };
+  if (img.complete) ir_(); else { img.loading = 'eager'; img.addEventListener('load', ir_, { once: true }); ir_(); }
+}
+export function abrirManual(pag = 1) {
+  $('#manual').hidden = false;
+  // carrega as imagens anteriores para o salto cair no lugar certo
+  for (let i = 1; i <= pag; i++) $('#mnPg' + i).loading = 'eager';
+  const b = $$('#mnIndice button').find(x => +x.dataset.mp === pag);
+  setTimeout(() => irPagina(pag, b), 60);
+}
+function paginaManualAtual() {
+  // na ficha aberta, vai para a seção que está na tela
+  const secs = $$('.sec[data-pag]').filter(s => !s.hidden);
+  let pag = 1;
+  for (const s of secs) { if (s.getBoundingClientRect().top < window.innerHeight * 0.4) pag = +s.dataset.pag; }
+  return pag;
 }
 
 // ---------- navegação ----------
@@ -248,6 +290,7 @@ async function telaTrabalho(id) {
   const regs = (await db.porIndice('registros', 'trabalho', id)).sort((a, b) => b.atualizado - a.atualizado);
   const fotos = await db.porIndice('fotos', 'trabalho', id);
   tela.innerHTML = `
+    <button class="cardManual" id="btCardManual"><span class="ico">📖</span><span><b>Manual de preenchimento da ficha</b><br><span class="mut peq">Leia antes de começar. Durante a ficha, toque em 📖 no topo ou em “? Manual” em cada seção.</span></span></button>
     ${t.pontos?.length ? `<h2>Pontos de referência</h2><div class="card" id="listaPts">${t.pontos.map((p, i) => `
       <div class="pontoLin" data-p="${i}"><div class="seta"><i>↑</i></div>
         <div class="esp"><b>${esc(p.nome)}</b> <span class="mut peq">E ${fmtNum(p.E)} • N ${fmtNum(p.N)}</span><div class="mut peq">${esc(p.nota || '')}</div></div>
@@ -270,6 +313,7 @@ async function telaTrabalho(id) {
   $$('[data-r]').forEach(b => b.onclick = () => ir('#/r/' + b.dataset.r));
   $$('[data-p]').forEach(b => b.onclick = () => navegarPonto(t, t.pontos[+b.dataset.p]));
   $('#btEditT').onclick = () => editarTrabalho(t);
+  $('#btCardManual').onclick = () => abrirManual(1);
   $('#btBackup').onclick = () => exportarBackup(t);
   const atualizar = () => {
     const p = estado.pos, az = azimuteAtual();
@@ -314,6 +358,12 @@ async function novoRegistro(t, modelo, ponto) {
   if (ponto) aplicarPonto(r, ponto);
   await db.put('registros', r);
   ir('#/r/' + r.id);
+  if (MODELOS[modelo].manual && !(await db.getKV('manualVisto'))) {
+    await db.setKV('manualVisto', true);
+    const v = await modal('<h3>📖 Manual de preenchimento</h3><p>Primeira ficha neste aparelho. Quer ver o manual antes de começar? Ele explica cada seção com figuras de exemplo.</p><p class="mut peq">Ele fica sempre disponível no botão 📖 do topo e no “? Manual” de cada seção.</p>',
+      [{ t: 'Agora não', v: false }, { t: 'Abrir o manual', cls: 'prim', v: true }]);
+    if (v) abrirManual(1);
+  }
 }
 function aplicarPonto(r, p) {
   r.dados.ponto = p.nome;
@@ -372,7 +422,7 @@ async function telaRegistro(id) {
 
   tela.innerHTML = `
     <div class="card" style="padding:10px 14px"><div class="lin"><span class="tag">${esc(M.nome)}</span><span class="mut peq">${esc(t.nome)}${t.municipio ? ' – ' + esc(t.municipio) : ''}</span></div></div>
-    ${M.secoes.map((s, i) => `<div class="sec" data-sec="${i}" ${secaoVisivel(s, d) ? '' : 'hidden'}><h3>${esc(s.t)}</h3><div class="corpo">${s.campos.map(campoHTML).join('')}</div></div>`).join('')}
+    ${M.secoes.map((s, i) => `<div class="sec" data-sec="${i}" ${s.pag ? `data-pag="${s.pag}"` : ''} ${secaoVisivel(s, d) ? '' : 'hidden'}><h3>${esc(s.t)}${s.pag ? `<button class="secManual" data-manualpag="${s.pag}">? Manual</button>` : ''}</h3><div class="corpo">${s.campos.map(campoHTML).join('')}</div></div>`).join('')}
     <div class="sec"><h3 id="tituloFotos">Fotos (${fotos.length})</h3><div class="corpo"><div class="fotos" id="gradeFotos"></div>
       <p class="mut peq" id="dicaNome"></p></div></div>
     <button class="bt perigo cheio" id="btApagarReg" style="margin-top:6px">Apagar este registro</button>
@@ -416,6 +466,7 @@ async function telaRegistro(id) {
   }, { signal: ac.signal });
   tela.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.manualpag) { abrirManual(+b.dataset.manualpag); return; }
     if (b.dataset.ponto) {
       if (fotos.length && d.ponto && d.ponto !== b.dataset.ponto && !await confirmar('Já existem fotos com o nome do ponto anterior. Os nomes das fotos já tiradas não mudam. Trocar o ponto mesmo assim?')) return;
       const p = t.pontos.find(x => x.nome === b.dataset.ponto); aplicarPonto(r, p);
@@ -585,6 +636,9 @@ async function telaConfig() {
       <button class="bt" id="cBus">Ativar bússola</button>
       <p class="mut peq">Calibre antes de começar: longe do carro e de cercas, faça um “8” no ar com o aparelho.</p>
     </div></div>
+    <div class="sec"><h3>Receptor GPS Garmin GLO 2</h3><div class="corpo">${GLO_AJUDA}
+      <p class="mut peq">Não precisa configurar nada no app: com o GLO pareado, o iPad/iPhone entrega a posição dele automaticamente.</p></div></div>
+    <div class="sec"><h3>Manual de preenchimento</h3><div class="corpo"><button class="bt" id="cManual">📖 Abrir o manual</button></div></div>
     <div class="sec"><h3>Armazenamento</h3><div class="corpo">
       <p class="mut">${uso || '—'}</p>
       <button class="bt" id="cLimpar">Liberar espaço (apagar fotos já enviadas)</button>
@@ -607,6 +661,7 @@ async function telaConfig() {
     toast('Testando…', 8000);
     try { const r = await testarConexao(); toast(`Conexão OK ✓ ${r.conta ? '(' + r.conta + ')' : ''}`, 3500); } catch (e) { toast('Falhou: ' + e.message, 4500); }
   };
+  $('#cManual').onclick = () => abrirManual(1);
   $('#cBus').onclick = async () => { if (await ativarBussola()) toast('Bússola ativada'); };
   $('#cLimpar').onclick = async () => {
     const env = (await db.all('fotos')).filter(f => f.enviado);

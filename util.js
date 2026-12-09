@@ -1,5 +1,5 @@
 // Utilidades, estado global e componentes de interface.
-export const VERSAO_APP = '1.0.1';
+export const VERSAO_APP = '1.1.0';
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

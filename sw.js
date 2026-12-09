@@ -1,9 +1,10 @@
 // Service worker: guarda o app no aparelho para funcionar sem internet.
-const CACHE = 'mtm-campo-v1.0.1';
+const CACHE = 'mtm-campo-v1.1.0';
 const ARQUIVOS = ['./', './index.html', './manifest.webmanifest', './app.css',
   './app.js', './db.js', './forms.js', './util.js', './geo.js', './sensores.js', './fotos.js', './camera.js', './croqui.js', './pdf.js', './sync.js',
   './piexif.js', './jspdf.umd.min.js', './jszip.min.js',
-  './logo.jpg', './marca.png', './icon-180.png', './icon-192.png', './icon-512.png'];
+  './logo.jpg', './marca.png', './icon-180.png', './icon-192.png', './icon-512.png',
+  ...Array.from({ length: 10 }, (_, i) => `./manual-${String(i + 1).padStart(2, '0')}.jpg`)];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS))); });
 self.addEventListener('activate', e => {
