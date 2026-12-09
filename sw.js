@@ -1,5 +1,5 @@
 // Service worker: guarda o app no aparelho para funcionar sem internet.
-const CACHE = 'mtm-campo-v1.0.0';
+const CACHE = 'mtm-campo-v1.0.1';
 const ARQUIVOS = ['./', './index.html', './manifest.webmanifest', './app.css',
   './app.js', './db.js', './forms.js', './util.js', './geo.js', './sensores.js', './fotos.js', './camera.js', './croqui.js', './pdf.js', './sync.js',
   './piexif.js', './jspdf.umd.min.js', './jszip.min.js',

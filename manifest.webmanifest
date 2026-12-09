@@ -1,6 +1,6 @@
 {
-  "name": "MT-Mensura Campo",
-  "short_name": "MTM Campo",
+  "name": "MT Campo – MT-Mensura",
+  "short_name": "MT Campo",
   "description": "Fichas de campo, fotos georreferenciadas e envio ao Google Drive – MT-Mensura",
   "lang": "pt-BR",
   "start_url": "./index.html",

@@ -62,7 +62,7 @@ function exifData(m, nome) {
   const z = {}, ex = {}, gps = {};
   z[P.ImageIFD.ImageDescription] = ascii([m.trabalho, m.ponto, m.obs, nome].filter(Boolean).join(' | '));
   z[P.ImageIFD.Artist] = ascii(`${m.operador} (${m.aparelho})`);
-  z[P.ImageIFD.Software] = 'MT-Mensura Campo';
+  z[P.ImageIFD.Software] = 'MT Campo';
   z[P.ImageIFD.Make] = 'MT-Mensura';
   ex[P.ExifIFD.DateTimeOriginal] = dt; ex[P.ExifIFD.DateTimeDigitized] = dt;
   if (m.lat != null) {

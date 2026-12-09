@@ -1,4 +1,4 @@
-// MT-Mensura Campo – telas e navegação.
+// MT Campo – telas e navegação.
 import { db, uid } from './db.js';
 import { MODELOS } from './forms.js';
 import { $, $$, esc, estado, toast, modal, confirmar, hojeISO, horaHM, dataBR, dataHoraBR, limparNome, VERSAO_APP } from './util.js';
@@ -143,7 +143,7 @@ function titulo(t) { $('#titulo').textContent = t; }
 
 // ---------- início ----------
 async function telaInicio() {
-  titulo('MT-Mensura Campo');
+  titulo('MT Campo');
   const trabs = (await db.all('trabalhos')).sort((a, b) => (b.usado || b.criado) - (a.usado || a.criado));
   const regs = await db.all('registros'), fotos = await db.all('fotos');
   tela.innerHTML = `
@@ -589,7 +589,7 @@ async function telaConfig() {
       <p class="mut">${uso || '—'}</p>
       <button class="bt" id="cLimpar">Liberar espaço (apagar fotos já enviadas)</button>
     </div></div>
-    <p class="mut peq" style="text-align:center">MT-Mensura Campo v${VERSAO_APP}</p>
+    <p class="mut peq" style="text-align:center">MT Campo v${VERSAO_APP}</p>
     <div class="barraAcoes"><button class="bt prim" id="cSalvar">Salvar</button></div>`;
   const ler = () => {
     const cod = $('#cCod').value.trim();

@@ -120,7 +120,7 @@ export async function gerarPDF(reg, trab, fotos) {
   const n = doc.getNumberOfPages();
   for (let i = 1; i <= n; i++) {
     doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(120); doc.setFont('helvetica', 'normal');
-    doc.text(`MT-Mensura Campo v${VERSAO_APP} • aparelho ${estado.cfg.aparelho} • gerado em ${dataHoraBR(Date.now())} • SIRGAS 2000`, M, 297 - 8);
+    doc.text(`MT Campo v${VERSAO_APP} • aparelho ${estado.cfg.aparelho} • gerado em ${dataHoraBR(Date.now())} • SIRGAS 2000`, M, 297 - 8);
     doc.text(`${i}/${n}`, 210 - M, 297 - 8, { align: 'right' });
   }
   return doc.output('blob');

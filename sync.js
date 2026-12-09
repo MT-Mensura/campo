@@ -60,7 +60,7 @@ async function enviarRegistro(reg, trab) {
   const campos = todosCampos(reg.modelo).filter(c => c.t !== 'croqui');
   const resumo = {};
   campos.forEach(c => { resumo[c.l] = valorTxt(c, reg.dados[c.k], reg.dados); });
-  const json = { app: 'MT-Mensura Campo', versao: VERSAO_APP, modelo: reg.modelo, trabalho: trab.nome, registro: reg.id, criado: reg.criado, atualizado: reg.atualizado,
+  const json = { app: 'MT Campo', versao: VERSAO_APP, modelo: reg.modelo, trabalho: trab.nome, registro: reg.id, criado: reg.criado, atualizado: reg.atualizado,
     aparelho: estado.cfg.aparelho, dados: reg.dados, fotos: fotos.filter(f => f.tipo === 'foto').map(f => ({ nome: f.nome, meta: f.meta })) };
   const corpo = { acao: 'registro', ...destino(trab, reg, reg.criado), nome: base, pdf: await blobParaB64(pdf),
     json: JSON.stringify(json, null, 1),
