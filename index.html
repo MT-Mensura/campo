@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="MTM Campo">
+<meta name="theme-color" content="#1F3A93">
+<title>MT-Mensura Campo</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header id="topo">
+  <button id="btVoltar" class="ic" aria-label="Voltar" hidden>‹</button>
+  <div id="titulo">MT-Mensura Campo</div>
+  <div id="status">
+    <button id="stGps" class="chip" title="GPS">GPS …</button>
+    <button id="stFila" class="chip" title="Envio ao Drive">⇪ 0</button>
+    <button id="btConfig" class="ic" aria-label="Configurações">⚙︎</button>
+  </div>
+</header>
+<div id="aviso" hidden></div>
+<main id="tela"></main>
+
+<!-- Câmera -->
+<section id="camera" hidden>
+  <video id="camVideo" playsinline autoplay muted></video>
+  <div id="camTopo">
+    <button id="camFechar" class="camBt">✕ Fechar</button>
+    <div id="camInfo"></div>
+    <button id="camSistema" class="camBt">Câmera do sistema</button>
+  </div>
+  <div id="camBussola"><div id="camAgulha">▲</div><span id="camAz">—</span></div>
+  <div id="camPreview"></div>
+  <div id="camBase">
+    <div id="camPresets"></div>
+    <div id="camLinha">
+      <input id="camObs" type="text" placeholder="Observação da foto (opcional)" autocomplete="off">
+      <button id="camDisparo" aria-label="Tirar foto"></button>
+      <div id="camUltima"></div>
+    </div>
+  </div>
+  <div id="camFlash"></div>
+</section>
+<input id="inFotoSistema" type="file" accept="image/*" capture="environment" hidden>
+<input id="inArquivo" type="file" hidden>
+
+<!-- Croqui -->
+<section id="croqui" hidden>
+  <div id="crBarra">
+    <button data-cr="sair" class="crBt">✕</button>
+    <button data-cr="cor" data-v="#111" class="crBt cor ativo" style="--c:#111"></button>
+    <button data-cr="cor" data-v="#1F3A93" class="crBt cor" style="--c:#1F3A93"></button>
+    <button data-cr="cor" data-v="#1d9bd1" class="crBt cor" style="--c:#1d9bd1"></button>
+    <button data-cr="cor" data-v="#c62828" class="crBt cor" style="--c:#c62828"></button>
+    <button data-cr="cor" data-v="#2e7d32" class="crBt cor" style="--c:#2e7d32"></button>
+    <button data-cr="esp" class="crBt">Traço: <b id="crEsp">fino</b></button>
+    <button data-cr="texto" class="crBt">T Texto</button>
+    <button data-cr="desfazer" class="crBt">↶ Desfazer</button>
+    <button data-cr="limpar" class="crBt">Limpar</button>
+    <button data-cr="salvar" class="crBt prim">Salvar</button>
+  </div>
+  <canvas id="crCanvas"></canvas>
+  <div id="crTextoBox" hidden><input id="crTexto" placeholder="Texto (ex.: P1, foto 3, fluxo)"><button id="crTextoOk" class="crBt prim">OK</button></div>
+</section>
+
+<div id="modal" hidden><div id="modalCaixa"></div></div>
+<div id="toast" hidden></div>
+
+<script src="piexif.js"></script>
+<script src="jspdf.umd.min.js" defer></script>
+<script src="jszip.min.js" defer></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
