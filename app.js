@@ -9,6 +9,8 @@ import { abrirCroqui, prepararCroqui, croquiParaBlob } from './croqui.js';
 import { gerarPDF, coordTxt, condicao, secaoVisivel } from './pdf.js';
 import { fila, contarPendentes, enviarTudo, testarConexao, baixarConfig, baixarDoc, textoDestino } from './sync.js';
 import { novaGravacao, htmlListaMidias, verMidia, fmtMB } from './midia.js';
+import { prepararAta, htmlEquipe, htmlPessoas, htmlAssinaturas, cliqueAta, inputAta, signatarios } from './ata.js';
+import { telaMapa } from './mapa.js';
 
 const tela = $('#tela');
 let rotaAtual = '', limpeza = [];
@@ -166,6 +168,7 @@ function ir(h) { location.hash = h; }
 function voltar() {
   const r = location.hash;
   if (r.startsWith('#/r/')) db.get('registros', r.slice(4)).then(x => ir(x ? '#/t/' + x.trabalhoId : '#/'));
+  else if (r.startsWith('#/m/')) ir('#/t/' + r.slice(4));
   else ir('#/');
 }
 async function rotear() {
@@ -178,6 +181,7 @@ async function rotear() {
   try {
     if (!estado.cfg.aparelho && h !== '#/config') return ir('#/config');
     if (h.startsWith('#/t/')) return telaTrabalho(h.slice(4));
+    if (h.startsWith('#/m/')) { const t = await db.get('trabalhos', h.slice(4)); if (!t) return ir('#/'); titulo('Mapa – ' + t.nome); return telaMapa(t, tela, { aoPonto: (p) => navegarPonto(t, p), limpeza, abrirRegistro: id => ir('#/r/' + id) }); }
     if (h.startsWith('#/r/')) return telaRegistro(h.slice(4));
     if (h === '#/config') return telaConfig();
     return telaInicio();
@@ -307,7 +311,8 @@ async function telaTrabalho(id) {
   tela.innerHTML = `
     ${temManual ? `<button class="cardManual" id="btCardManual"><span class="ico">📖</span><span><b>Manual de preenchimento da ficha</b><br><span class="mut peq">Leia antes de começar. Durante a ficha, toque em 📖 no topo ou em “? Manual” em cada seção.</span></span></button>` : ''}
     ${t.referencia ? `<div class="card" style="padding:10px 14px"><div class="mut peq">${esc(t.referencia)}</div></div>` : ''}
-    ${t.docs?.length ? `<h2>Documentos do trabalho</h2><div class="card">${t.docs.map(x => `
+    ${t.camadas?.length || t.mapa ? `<button class="cardManual" id="btMapa"><span class="ico">🗺️</span><span><b>Mapa do trabalho</b><br><span class="mut peq">Áreas, pontos e sua posição em tempo real (GPS do aparelho ou Garmin GLO 2), sem internet</span></span></button>` : ''}
+    ${t.docs?.filter(x => !x.oculto).length ? `<h2>Documentos do trabalho</h2><div class="card">${t.docs.filter(x => !x.oculto).map(x => `
       <div class="lin" style="align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #e5e8ef">
         <div style="font-size:22px">📄</div><div class="esp"><b>${esc(x.nome)}</b><div class="mut peq">${esc(x.desc || '')}${docsLocais[x.id] ? ` • no aparelho (${fmtMB(docsLocais[x.id].blob.size)})` : ' • ainda não baixado'}</div></div>
         <button class="bt" data-doc="${esc(x.id)}">${docsLocais[x.id] ? 'Abrir' : 'Baixar'}</button></div>`).join('')}
@@ -336,6 +341,7 @@ async function telaTrabalho(id) {
   $$('[data-p]').forEach(b => b.onclick = () => navegarPonto(t, t.pontos[+b.dataset.p]));
   $('#btEditT').onclick = () => editarTrabalho(t);
   if ($('#btCardManual')) $('#btCardManual').onclick = () => abrirManual(1);
+  if ($('#btMapa')) $('#btMapa').onclick = () => ir('#/m/' + t.id);
   $('#btBackup').onclick = () => exportarBackup(t);
   $$('[data-doc]').forEach(b => b.onclick = async () => {
     const doc = t.docs.find(x => x.id === b.dataset.doc);
@@ -383,13 +389,14 @@ function navegarPonto(t, q) {
       estado.ouvintes.add(f); f();
       const obs = new MutationObserver(() => { if ($('#modal').hidden) { estado.ouvintes.delete(f); obs.disconnect(); } });
       obs.observe($('#modal'), { attributes: true });
-    }).then(v => { if (v) novoRegistro(t, modelosDoTrabalho(t)[0], q); });
+    }).then(v => { if (v) novoRegistro(t, modelosDoTrabalho(t).find(k => !MODELOS[k].ata) || 'vistoria', q); });
 }
 
 async function novoRegistro(t, modelo, ponto) {
   const r = { id: uid(), trabalhoId: t.id, modelo, status: 'rascunho', pendente: false, criado: Date.now(), atualizado: Date.now(),
     dados: { data: hojeISO(), hora_inicio: horaHM(), equipe: estado.cfg.equipe || '', responsavel: estado.cfg.operador || '' } };
   if (ponto) aplicarPonto(r, ponto);
+  if (MODELOS[modelo].ata) prepararAta(r, t);
   await db.put('registros', r);
   ir('#/r/' + r.id);
   if (MODELOS[modelo].manual && !(await db.getKV('manualVisto'))) {
@@ -433,7 +440,7 @@ async function telaRegistro(id) {
         break;
       }
       case 'texto': corpo = `<input type="text" data-k="${c.k}" value="${esc(v || '')}" ${c.soLeitura ? 'readonly style="background:#eef1f6"' : ''}>`; break;
-      case 'area': corpo = `<textarea data-k="${c.k}" ${c.grande ? 'style="min-height:220px"' : ''}>${esc(v || '')}</textarea>`; break;
+      case 'area': corpo = `<textarea data-k="${c.k}" ${c.grande ? 'style="min-height:220px"' : ''} ${c.max ? `maxlength="${c.max}"` : ''}>${esc(v || '')}</textarea>${c.max ? `<div class="mut peq" style="text-align:right" id="cont_${c.k}">${(v || '').length}/${c.max}</div>` : ''}`; break;
       case 'num': corpo = `<input type="text" inputmode="decimal" data-k="${c.k}" value="${esc(v ?? '')}" placeholder="0,0">`; break;
       case 'data': corpo = `<input type="date" data-k="${c.k}" value="${esc(v || '')}">`; break;
       case 'hora': corpo = `<div class="horaBox"><input type="time" data-k="${c.k}" value="${esc(v || '')}"><button class="bt" data-agora="${c.k}">Agora</button></div>`; break;
@@ -451,6 +458,9 @@ async function telaRegistro(id) {
         break;
       }
       case 'croqui': corpo = `<div id="cq_${c.k}"></div><button class="bt" data-croqui="${c.k}">${v && v.length ? 'Editar croqui' : 'Desenhar croqui'}</button>`; break;
+      case 'equipe': corpo = `<div id="ata_equipe">${htmlEquipe(d)}</div>`; break;
+      case 'pessoas': corpo = `<div id="ata_pessoas">${htmlPessoas(d)}</div>`; break;
+      case 'assinaturas': corpo = `<div id="ata_assin">${htmlAssinaturas(d)}</div>`; break;
       case 'midia': corpo = `<div id="md_${c.k}"></div>
         <div class="grade3" style="margin-top:8px"><button class="bt ouro" data-gravar="audio" data-gk="${c.k}">🎙 Gravar áudio</button>
         <button class="bt ouro" data-gravar="video" data-gk="${c.k}">🎥 Gravar vídeo</button>
@@ -488,6 +498,11 @@ async function telaRegistro(id) {
     const loc = Object.fromEntries((await db.porIndice('midias', 'registro', id)).map(m => [m.id, m]));
     el.innerHTML = htmlListaMidias(d[k] || [], loc);
   };
+  const renderAta = () => {
+    if ($('#ata_equipe')) $('#ata_equipe').innerHTML = htmlEquipe(d);
+    if ($('#ata_pessoas')) $('#ata_pessoas').innerHTML = htmlPessoas(d);
+    if ($('#ata_assin')) $('#ata_assin').innerHTML = htmlAssinaturas(d);
+  };
   const atualizarVisibilidade = () => {
     M.secoes.forEach((s, i) => { $(`[data-sec="${i}"]`).hidden = !secaoVisivel(s, d); s.campos.forEach(c => { if (c.se) $(`[data-campo="${c.k}"]`).hidden = !condicao(c.se, d); }); });
   };
@@ -505,8 +520,10 @@ async function telaRegistro(id) {
 
   // eventos
   tela.addEventListener('input', e => {
+    if (inputAta(e.target, d)) { salvar(); if (e.target.dataset.ek === 'funcao' && $('#ata_assin')) $('#ata_assin').innerHTML = htmlAssinaturas(d); return; }
     const k = e.target.dataset.k; if (!k) return;
     d[k] = e.target.value;
+    const ct = $('#cont_' + k); if (ct) ct.textContent = `${d[k].length}/${e.target.maxLength}`;
     if (k === 'ponto') { d.ponto = e.target.value.toUpperCase().trim(); $$('[data-ponto]').forEach(b => b.classList.toggle('sel', b.dataset.ponto === d.ponto)); titulo(`${d.ponto || 'Novo'} – ${M.curto}`); dicaNome(); }
     salvar();
   }, { signal: ac.signal });
@@ -568,6 +585,7 @@ async function telaRegistro(id) {
       if (v) { d[k] = v; mostrarCoord(k); salvar(); }
       return;
     }
+    if (M.ata && await cliqueAta(b, { r, t, salvar, render: renderAta })) return;
     if (b.dataset.gravar) {
       const k = b.dataset.gk;
       await descarregar();
@@ -616,6 +634,12 @@ async function telaRegistro(id) {
     const avisos = [];
     if (M.secoes.some(s => s.campos.some(c => c.k === 'coord_medida')) && !d.coord_medida) avisos.push('a coordenada medida não foi capturada');
     if (!fotos.length && !['vistoria', 'pericia_info'].includes(r.modelo)) avisos.push('não há fotos');
+    if (M.ata) {
+      if (!fotos.some(f => /^Grupo – início/.test(f.meta.obs || ''))) avisos.push('falta a foto do grupo no início');
+      if (!fotos.some(f => /^Grupo – término/.test(f.meta.obs || ''))) avisos.push('falta a foto do grupo no término');
+      const falt = signatarios(d).filter(s => !d.assinaturas?.[s.chave]).length;
+      if (falt) avisos.push(`${falt} pessoa(s) ainda não assinaram`);
+    }
     if (avisos.length && !await confirmar(`Atenção: ${avisos.join(' e ')}. Finalizar mesmo assim?`, 'Finalizar')) return;
     if (!d.hora_fim && M.secoes.some(s => s.campos.some(c => c.k === 'hora_fim'))) d.hora_fim = horaHM();
     // sufixo se já houver outra ficha do mesmo ponto neste aparelho

@@ -19,6 +19,9 @@ export function valorTxt(campo, v, dados) {
   if (campo.t === 'coord') return coordTxt(v);
   if (campo.t === 'data') return v ? dataBR(v) : '';
   if (campo.t === 'croqui') return v && v.length ? '(desenho abaixo)' : '';
+  if (campo.t === 'equipe') return (v || []).filter(e => e.presente).map(e => `${e.nome} (${e.funcao || 'equipe'})`).join('; ');
+  if (campo.t === 'pessoas') return (v || []).map(p => `${p.nome} – ${p.qualidade}${p.parte ? ' – ' + p.parte : ''}`).join('; ');
+  if (campo.t === 'assinaturas') return v ? `${Object.keys(v).length} registro(s)` : '';
   if (campo.t === 'midia') return (v || []).map(x => { const s = Math.round(x.duracao || 0); return `${x.nome} – ${x.informante} (${x.qualidade}${x.assunto ? '; ' + x.assunto : ''}) – ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }).join('\n');
   if (Array.isArray(v)) { const o = dados?.[campo.k + '_outro']; return [...v, ...(o ? [`Outro: ${o}`] : [])].join('; '); }
   if (campo.t === 'radio' && dados?.[campo.k + '_outro'] && v === 'Outro') return `Outro: ${dados[campo.k + '_outro']}`;
@@ -37,6 +40,7 @@ export function condicao(se, dados) {
 async function imgDados(blob) { const du = await blobParaDataURL(blob); const i = await carregarImg(du); return { du, w: i.naturalWidth, h: i.naturalHeight }; }
 
 export async function gerarPDF(reg, trab, fotos) {
+  if (MODELOS[reg.modelo]?.ata) return (await import('./ata.js')).gerarAtaPDF(reg, trab, fotos);
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const M = 15, W = 210 - 2 * M, AZ = [31, 58, 147], OURO = [201, 162, 39];

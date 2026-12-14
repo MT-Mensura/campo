@@ -1,6 +1,11 @@
 // Modelos de formulário. Cada campo: {k, t (tipo), l (rótulo), op (opções), ...}
 // Tipos: ponto, texto, area, num, radio, multi, sn, coord, hora, data, croqui, midia, outro
 const SN = ['Sim', 'Não'];
+export const ATIVIDADES_ATA = ['Reunião inicial com os presentes e leitura do objeto da perícia', 'Apresentação da equipe e da metodologia dos trabalhos',
+  'Percurso e reconhecimento das divisas', 'Instalação da base GNSS e medição dos vértices e divisas', 'Levantamento aerofotogramétrico com drone',
+  'Fotos 360° e oblíquas com drone', 'Registro fotográfico terrestre', 'Coleta de informações dos presentes (por escrito e gravadas)',
+  'Vistoria do uso do solo e das lavouras', 'Vistoria das benfeitorias e da rede elétrica', 'Verificação de cursos d’água e áreas úmidas', 'Tradagem e observação dos solos'];
+export const QUALIDADES_ATA = ['Parte', 'Curador / representante da parte', 'Advogado(a)', 'Assistente técnico', 'Oficial de justiça', 'Preposto / representante de empresa', 'Informante do imóvel (morador, funcionário)', 'Confrontante', 'Outro'];
 
 export const MODELOS = {
   barramento: {
@@ -93,6 +98,46 @@ export const MODELOS = {
         { k: 'croqui', t: 'croqui', l: 'Croqui (opcional)' },
         { k: 'obs', t: 'area', l: 'Observações' },
         { k: 'responsavel', t: 'texto', l: 'Responsável', obrig: true },
+      ] },
+    ],
+  },
+
+  ata_vistoria: {
+    nome: 'Ata de vistoria',
+    curto: 'Ata',
+    ata: true,
+    descricao: 'Abertura, equipe e presentes, atividades, encerramento, fotos do grupo e assinaturas no iPad',
+    fotosSugeridas: ['Grupo – início', 'Grupo – término', 'Reunião inicial', 'Atividade em campo', 'Documento apresentado'],
+    secoes: [
+      { t: '1. Abertura', campos: [
+        { k: 'ponto', t: 'ponto', l: 'Código do local (nome das fotos)', obrig: true, dica: 'Ex.: ATA, FORUM, SEDE' },
+        { k: 'data', t: 'data', l: 'Data', obrig: true },
+        { k: 'hora_inicio', t: 'hora', l: 'Hora de início', obrig: true },
+        { k: 'local_encontro', t: 'texto', l: 'Local de encontro', dica: 'Ex.: em frente ao Fórum da Comarca de Nova Mutum/MT' },
+        { k: 'local_vistoria', t: 'area', l: 'Local da vistoria (imóvel e acesso)', max: 400 },
+        { k: 'coord_medida', t: 'coord', l: 'Coordenada do início da vistoria no imóvel' },
+      ] },
+      { t: '2. Equipe técnica', campos: [
+        { k: 'equipe', t: 'equipe', l: 'Marque quem participou e complete função e registro' },
+      ] },
+      { t: '3. Demais presentes', campos: [
+        { k: 'pessoas', t: 'pessoas', l: 'Partes, advogados, assistentes técnicos, oficial de justiça, informantes do imóvel etc.' },
+        { k: 'ausentes', t: 'area', l: 'Intimados que não compareceram', max: 400 },
+      ] },
+      { t: '4. Atividades realizadas', campos: [
+        { k: 'atividades', t: 'multi', l: 'Marque o que foi feito (vira o texto da ata)', op: ATIVIDADES_ATA },
+        { k: 'complemento', t: 'area', l: 'Complemento – resumo do que foi feito', max: 1500, grande: true,
+          dica: 'Descreva o que foi feito e por onde se andou, em ordem; não registre conclusões. Detalhes ficam nas fichas de ponto e nas gravações' },
+        { k: 'ocorrencias', t: 'area', l: 'Ocorrências (impedimentos, divergências registradas, chuva, acesso)', max: 800 },
+        { k: 'documentos', t: 'area', l: 'Documentos apresentados ou recebidos no local', max: 500 },
+      ] },
+      { t: '5. Encerramento', campos: [
+        { k: 'hora_fim', t: 'hora', l: 'Hora de término', obrig: true },
+        { k: 'continuacao', t: 'texto', l: 'Continuação dos trabalhos (se houver)', dica: 'Ex.: retorno em 18/12/2026 às 8h para o voo do drone' },
+        { k: 'responsavel', t: 'texto', l: 'Responsável pela redação da ata', obrig: true },
+      ] },
+      { t: '6. Assinaturas', campos: [
+        { k: 'assinaturas', t: 'assinaturas', l: 'Assinatura de cada presente no iPad (com o dedo ou a caneta)' },
       ] },
     ],
   },
