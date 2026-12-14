@@ -1,13 +1,14 @@
 // MT Campo – telas e navegação.
 import { db, uid } from './db.js';
-import { MODELOS, MANUAL } from './forms.js';
+import { MODELOS, MANUAL, modelosDoTrabalho } from './forms.js';
 import { $, $$, esc, estado, toast, modal, confirmar, hojeISO, horaHM, dataBR, dataHoraBR, limparNome, VERSAO_APP } from './util.js';
 import { iniciarGPS, ativarBussola, azimuteAtual, mediaGPS, idadePos, lerAgora } from './sensores.js';
 import { paraUTM, deUTM, distancia, rumo, cardeal, fmtNum, fmtDist } from './geo.js';
 import { abrirCamera, prepararCamera } from './camera.js';
 import { abrirCroqui, prepararCroqui, croquiParaBlob } from './croqui.js';
 import { gerarPDF, coordTxt, condicao, secaoVisivel } from './pdf.js';
-import { fila, contarPendentes, enviarTudo, testarConexao, baixarConfig } from './sync.js';
+import { fila, contarPendentes, enviarTudo, testarConexao, baixarConfig, baixarDoc, textoDestino } from './sync.js';
+import { novaGravacao, htmlListaMidias, verMidia, fmtMB } from './midia.js';
 
 const tela = $('#tela');
 let rotaAtual = '', limpeza = [];
@@ -172,6 +173,7 @@ async function rotear() {
   const h = location.hash || '#/';
   rotaAtual = h;
   $('#btVoltar').hidden = h === '#/' || h === '';
+  $('#btManual').hidden = false;
   window.scrollTo(0, 0);
   try {
     if (!estado.cfg.aparelho && h !== '#/config') return ir('#/config');
@@ -187,12 +189,12 @@ function titulo(t) { $('#titulo').textContent = t; }
 async function telaInicio() {
   titulo('MT Campo');
   const trabs = (await db.all('trabalhos')).sort((a, b) => (b.usado || b.criado) - (a.usado || a.criado));
-  const regs = await db.all('registros'), fotos = await db.all('fotos');
+  const regs = await db.all('registros'), fotos = await db.all('fotos'), midias = await db.all('midias');
   tela.innerHTML = `
     <h2>Trabalhos</h2>
     ${trabs.length ? trabs.map(t => {
       const nr = regs.filter(r => r.trabalhoId === t.id).length, nf = fotos.filter(f => f.trabalhoId === t.id).length;
-      const np = fotos.filter(f => f.trabalhoId === t.id && !f.enviado).length + regs.filter(r => r.trabalhoId === t.id && r.status === 'finalizado' && r.pendente).length;
+      const np = fotos.filter(f => f.trabalhoId === t.id && !f.enviado).length + regs.filter(r => r.trabalhoId === t.id && r.status === 'finalizado' && r.pendente).length + midias.filter(m => m.trabalhoId === t.id && !m.enviado).length;
       return `<div class="card clic" data-t="${t.id}"><div class="esp"><h3>${esc(t.nome)}</h3>
         <div class="mut">${esc(t.municipio || '')}${t.pontos?.length ? ` • ${t.pontos.length} ponto(s) de referência` : ''}</div>
         <div class="lin" style="margin-top:6px"><span class="tag">${nr} registro(s)</span><span class="tag">${nf} foto(s)</span>${np ? `<span class="tag pend">${np} a enviar</span>` : ''}${t.origem === 'drive' ? '<span class="tag ok">do Drive</span>' : ''}</div></div>
@@ -217,7 +219,16 @@ async function buscarTrabalhos() {
       const atual = await db.get('trabalhos', t.id);
       await db.put('trabalhos', { ...(atual || { criado: Date.now() }), ...t, pontos: (t.pontos || []).map(completarPonto), origem: 'drive' }); n++;
     }
-    toast(`${n} trabalho(s) atualizado(s)`); rotear();
+    toast(`${n} trabalho(s) atualizado(s)`);
+    // documentos do trabalho (OS, resumo, mapa) para usar sem internet
+    let nd = 0;
+    for (const t of r.trabalhos || []) for (const doc of t.docs || []) {
+      const ja = await db.get('docs', doc.id);
+      if (ja && ja.versao === (doc.versao || '')) continue;
+      try { await baixarDoc(doc); nd++; } catch (e) { console.warn('doc', doc.nome, e); }
+    }
+    if (nd) toast(`${n} trabalho(s) e ${nd} documento(s) atualizados`, 3500);
+    rotear();
   } catch (e) { toast('Erro ao buscar: ' + e.message, 4000); }
 }
 
@@ -289,32 +300,55 @@ async function telaTrabalho(id) {
   titulo(t.nome);
   const regs = (await db.porIndice('registros', 'trabalho', id)).sort((a, b) => b.atualizado - a.atualizado);
   const fotos = await db.porIndice('fotos', 'trabalho', id);
+  const midiasT = await db.porIndice('midias', 'trabalho', id);
+  const mods = modelosDoTrabalho(t), temManual = mods.some(k => MODELOS[k].manual);
+  const docsLocais = Object.fromEntries((await db.all('docs')).map(x => [x.id, x]));
+  $('#btManual').hidden = !temManual;
   tela.innerHTML = `
-    <button class="cardManual" id="btCardManual"><span class="ico">📖</span><span><b>Manual de preenchimento da ficha</b><br><span class="mut peq">Leia antes de começar. Durante a ficha, toque em 📖 no topo ou em “? Manual” em cada seção.</span></span></button>
+    ${temManual ? `<button class="cardManual" id="btCardManual"><span class="ico">📖</span><span><b>Manual de preenchimento da ficha</b><br><span class="mut peq">Leia antes de começar. Durante a ficha, toque em 📖 no topo ou em “? Manual” em cada seção.</span></span></button>` : ''}
+    ${t.referencia ? `<div class="card" style="padding:10px 14px"><div class="mut peq">${esc(t.referencia)}</div></div>` : ''}
+    ${t.docs?.length ? `<h2>Documentos do trabalho</h2><div class="card">${t.docs.map(x => `
+      <div class="lin" style="align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #e5e8ef">
+        <div style="font-size:22px">📄</div><div class="esp"><b>${esc(x.nome)}</b><div class="mut peq">${esc(x.desc || '')}${docsLocais[x.id] ? ` • no aparelho (${fmtMB(docsLocais[x.id].blob.size)})` : ' • ainda não baixado'}</div></div>
+        <button class="bt" data-doc="${esc(x.id)}">${docsLocais[x.id] ? 'Abrir' : 'Baixar'}</button></div>`).join('')}
+      <p class="mut peq" style="margin-top:6px">“Abrir” mostra as opções do aparelho: use <b>Avenza Maps</b> para o mapa e <b>Arquivos/Livros</b> para os PDFs.</p></div>` : ''}
     ${t.pontos?.length ? `<h2>Pontos de referência</h2><div class="card" id="listaPts">${t.pontos.map((p, i) => `
       <div class="pontoLin" data-p="${i}"><div class="seta"><i>↑</i></div>
         <div class="esp"><b>${esc(p.nome)}</b> <span class="mut peq">E ${fmtNum(p.E)} • N ${fmtNum(p.N)}</span><div class="mut peq">${esc(p.nota || '')}</div></div>
         <div style="text-align:right"><b class="dist">—</b><div class="mut peq rumo"></div></div></div>`).join('')}</div>` : ''}
     <h2>Novo registro</h2>
-    <div class="grade3">${Object.entries(MODELOS).map(([k, m]) => `<button class="novo" data-m="${k}"><b>+ ${esc(m.nome)}</b><span>${esc(m.descricao)}</span></button>`).join('')}</div>
+    <div class="grade3">${mods.map(k => [k, MODELOS[k]]).map(([k, m]) => `<button class="novo" data-m="${k}"><b>+ ${esc(m.nome)}</b><span>${esc(m.descricao)}</span></button>`).join('')}</div>
     <h2>Registros deste aparelho</h2>
     ${regs.length ? regs.map(r => {
-      const nf = fotos.filter(f => f.registroId === r.id).length, pend = fotos.filter(f => f.registroId === r.id && !f.enviado).length;
+      const nf = fotos.filter(f => f.registroId === r.id).length, pend = fotos.filter(f => f.registroId === r.id && !f.enviado).length + midiasT.filter(m => m.registroId === r.id && !m.enviado).length;
+      const ng = midiasT.filter(m => m.registroId === r.id).length;
       const st = r.status === 'finalizado' ? (r.pendente || pend ? '<span class="tag pend">finalizada • a enviar</span>' : '<span class="tag ok">enviada ✓</span>') : `<span class="tag rasc">rascunho${r.enviadoEm ? ' (editada)' : ''}</span>`;
       return `<div class="card clic" data-r="${r.id}"><div class="esp"><h3>${esc(r.dados.ponto || 'Sem ponto')} – ${esc(MODELOS[r.modelo].nome)}</h3>
-        <div class="mut peq">${dataBR(r.dados.data)} • ${nf} foto(s)${pend ? ` (${pend} a enviar)` : ''}</div><div class="lin" style="margin-top:6px">${st}${r.dados.dano === 'Sim' ? '<span class="tag erro">indício de dano</span>' : ''}</div></div><div style="font-size:26px;color:#9aa">›</div></div>`;
+        <div class="mut peq">${dataBR(r.dados.data)} • ${nf} foto(s)${ng ? ` • ${ng} gravação(ões)` : ''}${pend ? ` (${pend} a enviar)` : ''}</div><div class="lin" style="margin-top:6px">${st}${r.dados.dano === 'Sim' ? '<span class="tag erro">indício de dano</span>' : ''}</div></div><div style="font-size:26px;color:#9aa">›</div></div>`;
     }).join('') : '<div class="card vazio">Nenhum registro ainda.</div>'}
     <div class="grade3" style="margin-top:18px">
       <button class="bt" id="btEditT">Editar trabalho / pontos</button>
       <button class="bt" id="btBackup">Exportar backup (ZIP)</button>
     </div>
-    <p class="mut peq" style="margin-top:12px">Pasta no Drive: Trabalhos / ${esc(t.pastaDrive || t.nome)} / Campo</p>`;
+    <p class="mut peq" style="margin-top:12px">Pasta no Drive: ${esc(textoDestino(t))}</p>`;
   $$('[data-m]').forEach(b => b.onclick = () => novoRegistro(t, b.dataset.m));
   $$('[data-r]').forEach(b => b.onclick = () => ir('#/r/' + b.dataset.r));
   $$('[data-p]').forEach(b => b.onclick = () => navegarPonto(t, t.pontos[+b.dataset.p]));
   $('#btEditT').onclick = () => editarTrabalho(t);
-  $('#btCardManual').onclick = () => abrirManual(1);
+  if ($('#btCardManual')) $('#btCardManual').onclick = () => abrirManual(1);
   $('#btBackup').onclick = () => exportarBackup(t);
+  $$('[data-doc]').forEach(b => b.onclick = async () => {
+    const doc = t.docs.find(x => x.id === b.dataset.doc);
+    let loc = await db.get('docs', doc.id);
+    if (!loc) {
+      if (!estado.cfg.url) { toast('Envio ao Drive não configurado'); return; }
+      b.disabled = true; b.textContent = 'Baixando…';
+      try { loc = await baixarDoc(doc); } catch (e) { toast('Não consegui baixar: ' + e.message, 4000); }
+      b.disabled = false; if (!loc) { b.textContent = 'Baixar'; return; }
+      return rotear();
+    }
+    compartilharArquivo(new File([loc.blob], loc.nome, { type: loc.mime || 'application/pdf' }));
+  });
   const atualizar = () => {
     const p = estado.pos, az = azimuteAtual();
     $$('#listaPts .pontoLin').forEach(el => {
@@ -349,7 +383,7 @@ function navegarPonto(t, q) {
       estado.ouvintes.add(f); f();
       const obs = new MutationObserver(() => { if ($('#modal').hidden) { estado.ouvintes.delete(f); obs.disconnect(); } });
       obs.observe($('#modal'), { attributes: true });
-    }).then(v => { if (v) novoRegistro(t, 'barramento', q); });
+    }).then(v => { if (v) novoRegistro(t, modelosDoTrabalho(t)[0], q); });
 }
 
 async function novoRegistro(t, modelo, ponto) {
@@ -377,6 +411,7 @@ async function telaRegistro(id) {
   const t = await db.get('trabalhos', r.trabalhoId); if (!t) return ir('#/');
   const M = MODELOS[r.modelo];
   titulo(`${r.dados.ponto || 'Novo'} – ${M.curto}`);
+  $('#btManual').hidden = !M.manual;
   let fotos = (await db.porIndice('fotos', 'registro', id)).filter(f => f.tipo === 'foto').sort((a, b) => a.criado - b.criado);
   const d = r.dados;
   let tSalvar = null;
@@ -398,7 +433,7 @@ async function telaRegistro(id) {
         break;
       }
       case 'texto': corpo = `<input type="text" data-k="${c.k}" value="${esc(v || '')}" ${c.soLeitura ? 'readonly style="background:#eef1f6"' : ''}>`; break;
-      case 'area': corpo = `<textarea data-k="${c.k}">${esc(v || '')}</textarea>`; break;
+      case 'area': corpo = `<textarea data-k="${c.k}" ${c.grande ? 'style="min-height:220px"' : ''}>${esc(v || '')}</textarea>`; break;
       case 'num': corpo = `<input type="text" inputmode="decimal" data-k="${c.k}" value="${esc(v ?? '')}" placeholder="0,0">`; break;
       case 'data': corpo = `<input type="date" data-k="${c.k}" value="${esc(v || '')}">`; break;
       case 'hora': corpo = `<div class="horaBox"><input type="time" data-k="${c.k}" value="${esc(v || '')}"><button class="bt" data-agora="${c.k}">Agora</button></div>`; break;
@@ -416,6 +451,10 @@ async function telaRegistro(id) {
         break;
       }
       case 'croqui': corpo = `<div id="cq_${c.k}"></div><button class="bt" data-croqui="${c.k}">${v && v.length ? 'Editar croqui' : 'Desenhar croqui'}</button>`; break;
+      case 'midia': corpo = `<div id="md_${c.k}"></div>
+        <div class="grade3" style="margin-top:8px"><button class="bt ouro" data-gravar="audio" data-gk="${c.k}">🎙 Gravar áudio</button>
+        <button class="bt ouro" data-gravar="video" data-gk="${c.k}">🎥 Gravar vídeo</button>
+        <button class="bt" data-gravar="arquivo" data-gk="${c.k}">📁 Anexar arquivo</button></div>`; break;
     }
     return `<div class="campo ${c.destaque ? 'destaque' : ''}" data-campo="${c.k}" ${oculto ? 'hidden' : ''}>${rot}${corpo}</div>`;
   };
@@ -444,6 +483,11 @@ async function telaRegistro(id) {
     const el = $('#cq_' + k); if (!el) return;
     if (d[k] && d[k].length) { const b = await croquiParaBlob(d[k], 700); el.innerHTML = `<img class="croquiMini" src="${URL.createObjectURL(b)}">`; } else el.innerHTML = '';
   };
+  const renderMidias = async (k) => {
+    const el = $('#md_' + k); if (!el) return;
+    const loc = Object.fromEntries((await db.porIndice('midias', 'registro', id)).map(m => [m.id, m]));
+    el.innerHTML = htmlListaMidias(d[k] || [], loc);
+  };
   const atualizarVisibilidade = () => {
     M.secoes.forEach((s, i) => { $(`[data-sec="${i}"]`).hidden = !secaoVisivel(s, d); s.campos.forEach(c => { if (c.se) $(`[data-campo="${c.k}"]`).hidden = !condicao(c.se, d); }); });
   };
@@ -455,7 +499,9 @@ async function telaRegistro(id) {
 
   const dicaNome = () => { $('#dicaNome').textContent = d.ponto ? `As fotos recebem o nome ${limparNome(d.ponto)}_${estado.cfg.aparelho}_001… e vão para a pasta ${limparNome(d.ponto)} no Drive.` : 'Escolha o ponto antes de fotografar: o nome das fotos começa pelo ponto.'; };
   renderBarra(); renderFotos(); dicaNome();
-  M.secoes.forEach(s => s.campos.forEach(c => { if (c.t === 'croqui') renderCroqui(c.k); if (c.t === 'coord') mostrarCoord(c.k); }));
+  M.secoes.forEach(s => s.campos.forEach(c => { if (c.t === 'croqui') renderCroqui(c.k); if (c.t === 'coord') mostrarCoord(c.k); if (c.t === 'midia') renderMidias(c.k); }));
+  const ouvMid = () => M.secoes.forEach(s => s.campos.forEach(c => { if (c.t === 'midia') renderMidias(c.k); }));
+  fila.ouvintes.add(ouvMid); limpeza.push(() => fila.ouvintes.delete(ouvMid));
 
   // eventos
   tela.addEventListener('input', e => {
@@ -522,6 +568,20 @@ async function telaRegistro(id) {
       if (v) { d[k] = v; mostrarCoord(k); salvar(); }
       return;
     }
+    if (b.dataset.gravar) {
+      const k = b.dataset.gk;
+      await descarregar();
+      const x = await novaGravacao(b.dataset.gravar, { trabalho: t, registro: r });
+      if (x) { d[k] = [...(d[k] || []), x]; await salvar(true); renderMidias(k); await contarPendentes(); autoEnviar(8000); }
+      return;
+    }
+    if (b.dataset.vermidia) {
+      await verMidia(b.dataset.vermidia, async (mid) => {
+        M.secoes.forEach(s => s.campos.forEach(c => { if (c.t === 'midia' && d[c.k]) d[c.k] = d[c.k].filter(x => x.id !== mid); }));
+        await salvar(true); await contarPendentes(); ouvMid();
+      });
+      return;
+    }
     if (b.dataset.croqui) {
       const k = b.dataset.croqui, v = await abrirCroqui(d[k]);
       if (v) { d[k] = v; b.textContent = v.length ? 'Editar croqui' : 'Desenhar croqui'; renderCroqui(k); salvar(true); }
@@ -529,9 +589,11 @@ async function telaRegistro(id) {
     }
   }, { signal: ac.signal });
   $('#btApagarReg').onclick = async () => {
-    const pend = fotos.filter(f => !f.enviado).length;
-    if (!await confirmar(`Apagar este registro e suas ${fotos.length} foto(s) deste aparelho?${pend ? ` <b style="color:#c62828">${pend} foto(s) ainda não foram enviadas.</b>` : ''} O que já está no Drive continua lá.`, 'Apagar', 'perigo')) return;
+    const mids = await db.porIndice('midias', 'registro', id);
+    const pend = fotos.filter(f => !f.enviado).length + mids.filter(m => !m.enviado).length;
+    if (!await confirmar(`Apagar este registro, suas ${fotos.length} foto(s)${mids.length ? ` e ${mids.length} gravação(ões)` : ''} deste aparelho?${pend ? ` <b style="color:#c62828">${pend} arquivo(s) ainda não foram enviados.</b>` : ''} O que já está no Drive continua lá.`, 'Apagar', 'perigo')) return;
     for (const f of await db.porIndice('fotos', 'registro', id)) await db.del('fotos', f.id);
+    for (const m of mids) await db.del('midias', m.id);
     await db.del('registros', id); await contarPendentes(); ir('#/t/' + t.id);
   };
 
@@ -553,7 +615,7 @@ async function telaRegistro(id) {
     if (faltam.length) { toast('Preencha: ' + faltam.join(', '), 4000); return; }
     const avisos = [];
     if (M.secoes.some(s => s.campos.some(c => c.k === 'coord_medida')) && !d.coord_medida) avisos.push('a coordenada medida não foi capturada');
-    if (!fotos.length && r.modelo !== 'vistoria') avisos.push('não há fotos');
+    if (!fotos.length && !['vistoria', 'pericia_info'].includes(r.modelo)) avisos.push('não há fotos');
     if (avisos.length && !await confirmar(`Atenção: ${avisos.join(' e ')}. Finalizar mesmo assim?`, 'Finalizar')) return;
     if (!d.hora_fim && M.secoes.some(s => s.campos.some(c => c.k === 'hora_fim'))) d.hora_fim = horaHM();
     // sufixo se já houver outra ficha do mesmo ponto neste aparelho
@@ -606,6 +668,11 @@ async function exportarBackup(t) {
   for (const f of fotos) {
     const r = regs.find(x => x.id === f.registroId);
     z.file(`${base}/${r?.dados.data || 'sem_data'}/${limparNome(r?.dados.ponto)}/${f.nome}`, f.blob);
+  }
+  for (const m of await db.porIndice('midias', 'trabalho', t.id)) {
+    const r = regs.find(x => x.id === m.registroId);
+    z.file(`${base}/${r?.dados.data || 'sem_data'}/${limparNome(r?.dados.ponto)}/Gravacoes/${m.nome}`, m.blob);
+    z.file(`${base}/${r?.dados.data || 'sem_data'}/${limparNome(r?.dados.ponto)}/Gravacoes/${m.nome}.json`, JSON.stringify(m.meta, null, 1));
   }
   const blob = await z.generateAsync({ type: 'blob' });
   $('#toast').hidden = true;
@@ -664,10 +731,12 @@ async function telaConfig() {
   $('#cManual').onclick = () => abrirManual(1);
   $('#cBus').onclick = async () => { if (await ativarBussola()) toast('Bússola ativada'); };
   $('#cLimpar').onclick = async () => {
-    const env = (await db.all('fotos')).filter(f => f.enviado);
-    if (!env.length) { toast('Nenhuma foto enviada para apagar'); return; }
-    if (!await confirmar(`Apagar deste aparelho ${env.length} foto(s) que já estão no Drive? As fichas continuam aqui.`, 'Apagar', 'perigo')) return;
+    const env = (await db.all('fotos')).filter(f => f.enviado && !f.liberada);
+    const envM = (await db.all('midias')).filter(m => m.enviado && !m.liberada);
+    if (!env.length && !envM.length) { toast('Nenhum arquivo enviado para apagar'); return; }
+    if (!await confirmar(`Apagar deste aparelho ${env.length} foto(s)${envM.length ? ` e ${envM.length} gravação(ões)` : ''} que já estão no Drive? As fichas continuam aqui.`, 'Apagar', 'perigo')) return;
     for (const f of env) { f.blob = f.mini; f.liberada = true; await db.put('fotos', f); }
+    for (const m of (await db.all('midias')).filter(x => x.enviado && x.blob)) { m.blob = new Blob([], { type: m.mime }); m.liberada = true; await db.put('midias', m); }
     toast('Espaço liberado (ficaram as miniaturas)'); rotear();
   };
 }

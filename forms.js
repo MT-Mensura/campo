@@ -1,5 +1,5 @@
 // Modelos de formulário. Cada campo: {k, t (tipo), l (rótulo), op (opções), ...}
-// Tipos: ponto, texto, area, num, radio, multi, sn, coord, hora, data, croqui, outro
+// Tipos: ponto, texto, area, num, radio, multi, sn, coord, hora, data, croqui, midia, outro
 const SN = ['Sim', 'Não'];
 
 export const MODELOS = {
@@ -97,6 +97,110 @@ export const MODELOS = {
     ],
   },
 
+  pericia_ponto: {
+    nome: 'Ponto de perícia (vértice / divisa)',
+    curto: 'Ponto perícia',
+    pericia: true,
+    descricao: 'Vértice do croqui, divisa, marco ou feição: coordenada, quem indicou, concordância das partes, gravação',
+    fotosSugeridas: ['Vista geral', 'Marco / vértice', 'Cerca / divisa', 'Indicação da parte', 'Benfeitoria', 'Uso do solo', 'Curso d’água / APP', 'Detalhe'],
+    secoes: [
+      { t: '1. Identificação', campos: [
+        { k: 'ponto', t: 'ponto', l: 'Ponto (V1…V9, S1, F1 ou novo)', obrig: true },
+        { k: 'data', t: 'data', l: 'Data' },
+        { k: 'hora_inicio', t: 'hora', l: 'Hora' },
+        { k: 'coord_notificada', t: 'texto', l: 'Coord. de referência (croqui / imagem)', soLeitura: true },
+        { k: 'coord_medida', t: 'coord', l: 'Coord. medida no ponto' },
+        { k: 'gnss_id', t: 'texto', l: 'Nome do ponto no GNSS (HiPer Lite)', dica: 'Ex.: V1_RTK' },
+        { k: 'equipe', t: 'texto', l: 'Equipe' },
+      ] },
+      { t: '2. O que existe no ponto', campos: [
+        { k: 'feicao', t: 'multi', l: 'Feição', op: ['Vértice do croqui', 'Marco', 'Cerca / divisa', 'Estrada / carreador', 'Curso d’água', 'Borda de mata', 'Lavoura', 'Sede / benfeitoria', 'Sem materialização'], outro: true },
+        { k: 'materializacao', t: 'radio', l: 'Materialização', op: ['Marco de concreto', 'Piquete / estaca', 'Mourão / cerca', 'Árvore / referência natural', 'Nenhuma'], outro: true },
+        { k: 'cerca_estado', t: 'radio', l: 'Cerca (se houver)', op: ['Nova', 'Antiga / conservada', 'Antiga / precária', 'Removida / vestígios', 'Não há'] },
+        { k: 'descricao', t: 'area', l: 'Descrição do local e da divisa' },
+        { k: 'confrontante', t: 'texto', l: 'Confrontante neste trecho' },
+      ] },
+      { t: '3. Indicação das partes', campos: [
+        { k: 'indicado_por', t: 'texto', l: 'Quem indicou o ponto (nome e qualidade)' },
+        { k: 'concordancia', t: 'radio', l: 'Posição das partes', op: ['Todos concordam', 'Há divergência', 'Só uma parte presente', 'Nenhuma parte presente'] },
+        { k: 'divergencia', t: 'area', l: 'Qual a divergência (o que cada parte indica)', se: { k: 'concordancia', igual: 'Há divergência' } },
+        { k: 'gravacoes', t: 'midia', l: 'Gravações (áudio / vídeo) da indicação no terreno' },
+      ] },
+      { t: '4. Croqui e observações', campos: [
+        { k: 'croqui', t: 'croqui', l: 'Croqui (norte, ponto, divisa, fotos)' },
+        { k: 'obs', t: 'area', l: 'Observações' },
+        { k: 'responsavel', t: 'texto', l: 'Responsável pela ficha', obrig: true },
+      ] },
+    ],
+  },
+
+  pericia_uso: {
+    nome: 'Uso, posse e benfeitorias',
+    curto: 'Uso e posse',
+    pericia: true,
+    descricao: 'Uso atual, quem explora, desde quando, benfeitorias e alterações recentes',
+    fotosSugeridas: ['Vista geral', 'Lavoura', 'Pastagem', 'Reserva / mata', 'Casa / sede', 'Galpão / barracão', 'Silo / secador', 'Curral', 'Poço / caixa d’água', 'Energia', 'Detalhe'],
+    secoes: [
+      { t: '1. Local', campos: [
+        { k: 'ponto', t: 'ponto', l: 'Ponto / local', obrig: true },
+        { k: 'data', t: 'data', l: 'Data' },
+        { k: 'hora_inicio', t: 'hora', l: 'Hora' },
+        { k: 'coord_medida', t: 'coord', l: 'Coordenada' },
+      ] },
+      { t: '2. Uso do solo', campos: [
+        { k: 'uso', t: 'multi', l: 'Uso atual', op: ['Lavoura', 'Pastagem', 'Vegetação nativa', 'Regeneração', 'Reserva Legal', 'APP', 'Sede / benfeitorias', 'Estrada', 'Solo exposto'], outro: true },
+        { k: 'cultura', t: 'texto', l: 'Cultura / safra atual', dica: 'Ex.: soja 2026/27' },
+        { k: 'quem_explora', t: 'texto', l: 'Quem explora a área (informado)' },
+        { k: 'desde_quando', t: 'texto', l: 'Desde quando (informado)' },
+        { k: 'agricultavel', t: 'area', l: 'Área agricultável observada (limites, trechos)' },
+      ] },
+      { t: '3. Benfeitorias', campos: [
+        { k: 'benfeitorias', t: 'multi', l: 'Benfeitorias', op: ['Casa', 'Galpão / barracão', 'Silo / secador', 'Curral', 'Cerca', 'Poço / caixa d’água', 'Rede de energia', 'Estrada interna', 'Represa / tanque'], outro: true },
+        { k: 'benf_desc', t: 'area', l: 'Descrição, estado e idade aparente' },
+        { k: 'energia', t: 'radio', l: 'Energia elétrica', op: ['Rede (concessionária)', 'Gerador / solar', 'Não há'] },
+      ] },
+      { t: '4. Alterações e áreas protegidas', campos: [
+        { k: 'alteracao', t: 'sn', l: 'Sinais de abertura / alteração recente', destaque: true },
+        { k: 'alteracao_desc', t: 'area', l: 'O que mudou e quando (informado / observado)', se: { k: 'alteracao', igual: 'Sim' } },
+        { k: 'reserva_obs', t: 'area', l: 'Reserva / APP observadas no local' },
+        { k: 'gravacoes', t: 'midia', l: 'Gravações (áudio / vídeo)' },
+        { k: 'obs', t: 'area', l: 'Observações' },
+        { k: 'responsavel', t: 'texto', l: 'Responsável pela ficha', obrig: true },
+      ] },
+    ],
+  },
+
+  pericia_info: {
+    nome: 'Presentes e informações prestadas',
+    curto: 'Informações',
+    pericia: true,
+    descricao: 'Quem acompanhou a vistoria e o que informou, por escrito, áudio ou vídeo',
+    fotosSugeridas: ['Reunião inicial', 'Presentes', 'Documento apresentado', 'Indicação no mapa'],
+    secoes: [
+      { t: '1. Vistoria', campos: [
+        { k: 'ponto', t: 'ponto', l: 'Local da reunião / informação', obrig: true, dica: 'Ex.: FORUM, SEDE, V1' },
+        { k: 'data', t: 'data', l: 'Data' },
+        { k: 'hora_inicio', t: 'hora', l: 'Hora início' },
+        { k: 'hora_fim', t: 'hora', l: 'Hora fim' },
+        { k: 'coord_medida', t: 'coord', l: 'Coordenada do local' },
+      ] },
+      { t: '2. Presentes', campos: [
+        { k: 'presentes', t: 'area', l: 'Presentes (um por linha: nome – qualidade – documento/OAB – telefone)' },
+        { k: 'ausencias', t: 'area', l: 'Partes / advogados intimados e ausentes' },
+      ] },
+      { t: '3. Informações prestadas', campos: [
+        { k: 'consentimento', t: 'sn', l: 'Informantes autorizaram a gravação (dito na própria gravação)' },
+        { k: 'gravacoes', t: 'midia', l: 'Gravações (um arquivo por informante)' },
+        { k: 'informacoes', t: 'area', l: 'Resumo escrito das informações (quem disse o quê)', grande: true },
+        { k: 'documentos', t: 'area', l: 'Documentos apresentados no local' },
+      ] },
+      { t: '4. Encerramento', campos: [
+        { k: 'obs', t: 'area', l: 'Observações' },
+        { k: 'responsavel', t: 'texto', l: 'Responsável pela ficha', obrig: true },
+      ] },
+    ],
+  },
+
   fotos: {
     nome: 'Registro de fotos',
     curto: 'Fotos',
@@ -111,6 +215,14 @@ export const MODELOS = {
     ],
   },
 };
+
+// Modelos mostrados quando o trabalho não define a lista (trabalhos antigos)
+export const MODELOS_PADRAO = ['barramento', 'vistoria', 'fotos'];
+export function modelosDoTrabalho(t) {
+  const l = (t?.modelos || []).filter(k => MODELOS[k]);
+  return l.length ? l : MODELOS_PADRAO;
+}
+export const QUALIDADES = ['Parte embargante', 'Parte embargada', 'Representante / preposto', 'Advogado(a)', 'Assistente técnico', 'Confrontante', 'Morador / funcionário', 'Outro'];
 
 export function todosCampos(modelo) {
   return MODELOS[modelo].secoes.flatMap(s => s.campos.map(c => ({ ...c, secao: s.t, secaoSe: s.se })));

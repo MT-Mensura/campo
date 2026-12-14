@@ -1,21 +1,31 @@
 // Banco local (IndexedDB): trabalhos, registros, fotos e configurações.
-const NOME = 'mtm-campo', VERSAO = 1;
+const NOME = 'mtm-campo', VERSAO = 2;
 let _db;
 
 function abrir() {
   if (_db) return Promise.resolve(_db);
   return new Promise((ok, erro) => {
     const req = indexedDB.open(NOME, VERSAO);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      db.createObjectStore('trabalhos', { keyPath: 'id' });
-      const r = db.createObjectStore('registros', { keyPath: 'id' });
-      r.createIndex('trabalho', 'trabalhoId');
-      const f = db.createObjectStore('fotos', { keyPath: 'id' });
-      f.createIndex('registro', 'registroId');
-      f.createIndex('trabalho', 'trabalhoId');
-      db.createObjectStore('kv');
+    req.onupgradeneeded = (ev) => {
+      const db = req.result, de = ev.oldVersion || 0;
+      if (de < 1) {
+        db.createObjectStore('trabalhos', { keyPath: 'id' });
+        const r = db.createObjectStore('registros', { keyPath: 'id' });
+        r.createIndex('trabalho', 'trabalhoId');
+        const f = db.createObjectStore('fotos', { keyPath: 'id' });
+        f.createIndex('registro', 'registroId');
+        f.createIndex('trabalho', 'trabalhoId');
+        db.createObjectStore('kv');
+      }
+      if (de < 2) {
+        // v1.2: gravações de áudio/vídeo e documentos do trabalho guardados para uso sem internet
+        const m = db.createObjectStore('midias', { keyPath: 'id' });
+        m.createIndex('registro', 'registroId');
+        m.createIndex('trabalho', 'trabalhoId');
+        db.createObjectStore('docs', { keyPath: 'id' });
+      }
     };
+    req.onblocked = () => console.warn('banco bloqueado: feche outras abas do app');
     req.onsuccess = () => { _db = req.result; ok(_db); };
     req.onerror = () => erro(req.error);
   });

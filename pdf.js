@@ -19,6 +19,7 @@ export function valorTxt(campo, v, dados) {
   if (campo.t === 'coord') return coordTxt(v);
   if (campo.t === 'data') return v ? dataBR(v) : '';
   if (campo.t === 'croqui') return v && v.length ? '(desenho abaixo)' : '';
+  if (campo.t === 'midia') return (v || []).map(x => { const s = Math.round(x.duracao || 0); return `${x.nome} – ${x.informante} (${x.qualidade}${x.assunto ? '; ' + x.assunto : ''}) – ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }).join('\n');
   if (Array.isArray(v)) { const o = dados?.[campo.k + '_outro']; return [...v, ...(o ? [`Outro: ${o}`] : [])].join('; '); }
   if (campo.t === 'radio' && dados?.[campo.k + '_outro'] && v === 'Outro') return `Outro: ${dados[campo.k + '_outro']}`;
   if (campo.t === 'num' && v !== '' && v != null) { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? String(v) : fmtNum(n, /[.,]/.test(String(v)) ? 2 : 0); }
